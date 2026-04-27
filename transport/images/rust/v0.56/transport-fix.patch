@@ -1,3 +1,16 @@
+diff --git a/interop-tests/Cargo.toml b/interop-tests/Cargo.toml
+index ca0eb22..ebdac66 100644
+--- a/interop-tests/Cargo.toml
++++ b/interop-tests/Cargo.toml
+@@ -21,7 +21,7 @@ tracing-subscriber = { workspace = true, features = ["env-filter"] }
+ 
+ [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ axum = "0.7"
+-libp2p = { path = "../libp2p", features = [ "ping", "noise", "tls", "rsa", "macros", "websocket", "tokio", "yamux", "tcp", "dns", "identify", "quic"] }
++libp2p = { path = "../libp2p", features = [ "ping", "noise", "tls", "rsa", "secp256k1", "macros", "websocket", "tokio", "yamux", "tcp", "dns", "identify", "quic"] }
+ libp2p-mplex = { path = "../muxers/mplex" }
+ libp2p-noise = { workspace = true }
+ libp2p-tls = { workspace = true }
 diff --git a/interop-tests/Dockerfile.chromium b/interop-tests/Dockerfile.chromium
 index 73a9ab8..92e268a 100644
 --- a/interop-tests/Dockerfile.chromium
@@ -28,7 +41,7 @@ index fab50dc..644d3c8 100644
  ENV RUST_BACKTRACE=1
  ENTRYPOINT ["testplan"]
 diff --git a/interop-tests/src/arch.rs b/interop-tests/src/arch.rs
-index 88c4c57..008397c 100644
+index 88c4c57..91bb1dd 100644
 --- a/interop-tests/src/arch.rs
 +++ b/interop-tests/src/arch.rs
 @@ -26,9 +26,16 @@ pub(crate) mod native {
@@ -50,7 +63,7 @@ index 88c4c57..008397c 100644
              .try_init();
      }
  
-@@ -39,11 +46,11 @@ pub(crate) mod native {
+@@ -39,13 +46,13 @@ pub(crate) mod native {
      pub(crate) async fn build_swarm<B: NetworkBehaviour>(
          ip: &str,
          transport: Transport,
@@ -62,8 +75,92 @@ index 88c4c57..008397c 100644
 -        let (swarm, addr) = match (transport, sec_protocol, muxer) {
 +        let (swarm, addr) = match (transport, secure_channel, muxer) {
              (Transport::QuicV1, None, None) => (
-                 libp2p::SwarmBuilder::with_new_identity()
+-                libp2p::SwarmBuilder::with_new_identity()
++                libp2p::SwarmBuilder::with_existing_identity(Keypair::generate_secp256k1())
                      .with_tokio()
+                     .with_quic()
+                     .with_behaviour(behaviour_constructor)?
+@@ -53,7 +60,7 @@ pub(crate) mod native {
+                 format!("/ip4/{ip}/udp/0/quic-v1"),
+             ),
+             (Transport::Tcp, Some(SecProtocol::Tls), Some(Muxer::Mplex)) => (
+-                libp2p::SwarmBuilder::with_new_identity()
++                libp2p::SwarmBuilder::with_existing_identity(Keypair::generate_secp256k1())
+                     .with_tokio()
+                     .with_tcp(
+                         tcp::Config::default(),
+@@ -65,7 +72,7 @@ pub(crate) mod native {
+                 format!("/ip4/{ip}/tcp/0"),
+             ),
+             (Transport::Tcp, Some(SecProtocol::Tls), Some(Muxer::Yamux)) => (
+-                libp2p::SwarmBuilder::with_new_identity()
++                libp2p::SwarmBuilder::with_existing_identity(Keypair::generate_secp256k1())
+                     .with_tokio()
+                     .with_tcp(
+                         tcp::Config::default(),
+@@ -77,7 +84,7 @@ pub(crate) mod native {
+                 format!("/ip4/{ip}/tcp/0"),
+             ),
+             (Transport::Tcp, Some(SecProtocol::Noise), Some(Muxer::Mplex)) => (
+-                libp2p::SwarmBuilder::with_new_identity()
++                libp2p::SwarmBuilder::with_existing_identity(Keypair::generate_secp256k1())
+                     .with_tokio()
+                     .with_tcp(
+                         tcp::Config::default(),
+@@ -89,7 +96,7 @@ pub(crate) mod native {
+                 format!("/ip4/{ip}/tcp/0"),
+             ),
+             (Transport::Tcp, Some(SecProtocol::Noise), Some(Muxer::Yamux)) => (
+-                libp2p::SwarmBuilder::with_new_identity()
++                libp2p::SwarmBuilder::with_existing_identity(Keypair::generate_secp256k1())
+                     .with_tokio()
+                     .with_tcp(
+                         tcp::Config::default(),
+@@ -101,7 +108,7 @@ pub(crate) mod native {
+                 format!("/ip4/{ip}/tcp/0"),
+             ),
+             (Transport::Ws, Some(SecProtocol::Tls), Some(Muxer::Mplex)) => (
+-                libp2p::SwarmBuilder::with_new_identity()
++                libp2p::SwarmBuilder::with_existing_identity(Keypair::generate_secp256k1())
+                     .with_tokio()
+                     .with_websocket(tls::Config::new, mplex::Config::default)
+                     .await?
+@@ -110,7 +117,7 @@ pub(crate) mod native {
+                 format!("/ip4/{ip}/tcp/0/ws"),
+             ),
+             (Transport::Ws, Some(SecProtocol::Tls), Some(Muxer::Yamux)) => (
+-                libp2p::SwarmBuilder::with_new_identity()
++                libp2p::SwarmBuilder::with_existing_identity(Keypair::generate_secp256k1())
+                     .with_tokio()
+                     .with_websocket(tls::Config::new, yamux::Config::default)
+                     .await?
+@@ -119,7 +126,7 @@ pub(crate) mod native {
+                 format!("/ip4/{ip}/tcp/0/ws"),
+             ),
+             (Transport::Ws, Some(SecProtocol::Noise), Some(Muxer::Mplex)) => (
+-                libp2p::SwarmBuilder::with_new_identity()
++                libp2p::SwarmBuilder::with_existing_identity(Keypair::generate_secp256k1())
+                     .with_tokio()
+                     .with_websocket(noise::Config::new, mplex::Config::default)
+                     .await?
+@@ -128,7 +135,7 @@ pub(crate) mod native {
+                 format!("/ip4/{ip}/tcp/0/ws"),
+             ),
+             (Transport::Ws, Some(SecProtocol::Noise), Some(Muxer::Yamux)) => (
+-                libp2p::SwarmBuilder::with_new_identity()
++                libp2p::SwarmBuilder::with_existing_identity(Keypair::generate_secp256k1())
+                     .with_tokio()
+                     .with_websocket(noise::Config::new, yamux::Config::default)
+                     .await?
+@@ -137,7 +144,7 @@ pub(crate) mod native {
+                 format!("/ip4/{ip}/tcp/0/ws"),
+             ),
+             (Transport::WebRtcDirect, None, None) => (
+-                libp2p::SwarmBuilder::with_new_identity()
++                libp2p::SwarmBuilder::with_existing_identity(Keypair::generate_secp256k1())
+                     .with_tokio()
+                     .with_other_transport(|key| {
+                         Ok(webrtc::tokio::Transport::new(
 @@ -195,9 +202,14 @@ pub(crate) mod wasm {
  
      pub(crate) type Instant = web_time::Instant;
@@ -81,7 +178,7 @@ index 88c4c57..008397c 100644
      }
  
      pub(crate) fn sleep(duration: Duration) -> BoxFuture<'static, ()> {
-@@ -207,11 +219,11 @@ pub(crate) mod wasm {
+@@ -207,13 +219,13 @@ pub(crate) mod wasm {
      pub(crate) async fn build_swarm<B: NetworkBehaviour>(
          ip: &str,
          transport: Transport,
@@ -93,8 +190,38 @@ index 88c4c57..008397c 100644
 -        Ok(match (transport, sec_protocol, muxer) {
 +        Ok(match (transport, secure_channel, muxer) {
              (Transport::Webtransport, None, None) => (
-                 libp2p::SwarmBuilder::with_new_identity()
+-                libp2p::SwarmBuilder::with_new_identity()
++                libp2p::SwarmBuilder::with_existing_identity(Keypair::generate_secp256k1())
                      .with_wasm_bindgen()
+                     .with_other_transport(|local_key| {
+                         webtransport_websys::Transport::new(webtransport_websys::Config::new(
+@@ -226,7 +238,7 @@ pub(crate) mod wasm {
+                 format!("/ip4/{ip}/udp/0/quic/webtransport"),
+             ),
+             (Transport::Ws, Some(SecProtocol::Noise), Some(Muxer::Mplex)) => (
+-                libp2p::SwarmBuilder::with_new_identity()
++                libp2p::SwarmBuilder::with_existing_identity(Keypair::generate_secp256k1())
+                     .with_wasm_bindgen()
+                     .with_other_transport(|local_key| {
+                         Ok(websocket_websys::Transport::default()
+@@ -243,7 +255,7 @@ pub(crate) mod wasm {
+                 format!("/ip4/{ip}/tcp/0/tls/ws"),
+             ),
+             (Transport::Ws, Some(SecProtocol::Noise), Some(Muxer::Yamux)) => (
+-                libp2p::SwarmBuilder::with_new_identity()
++                libp2p::SwarmBuilder::with_existing_identity(Keypair::generate_secp256k1())
+                     .with_wasm_bindgen()
+                     .with_other_transport(|local_key| {
+                         Ok(websocket_websys::Transport::default()
+@@ -260,7 +272,7 @@ pub(crate) mod wasm {
+                 format!("/ip4/{ip}/tcp/0/tls/ws"),
+             ),
+             (Transport::WebRtcDirect, None, None) => (
+-                libp2p::SwarmBuilder::with_new_identity()
++                libp2p::SwarmBuilder::with_existing_identity(Keypair::generate_secp256k1())
+                     .with_wasm_bindgen()
+                     .with_other_transport(|local_key| {
+                         webrtc_websys::Transport::new(webrtc_websys::Config::new(&local_key))
 diff --git a/interop-tests/src/bin/config/mod.rs b/interop-tests/src/bin/config/mod.rs
 index dff297e..6009159 100644
 --- a/interop-tests/src/bin/config/mod.rs
