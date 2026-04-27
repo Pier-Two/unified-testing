@@ -1,5 +1,5 @@
 diff --git a/test-plans/cmd/ping/main.go b/test-plans/cmd/ping/main.go
-index c836a72e..b256d4b8 100644
+index c836a72..1410541 100644
 --- a/test-plans/cmd/ping/main.go
 +++ b/test-plans/cmd/ping/main.go
 @@ -7,7 +7,6 @@ import (
@@ -10,7 +10,15 @@ index c836a72e..b256d4b8 100644
  	"fmt"
  	"log"
  	"math/big"
-@@ -30,17 +29,19 @@ import (
+@@ -19,6 +18,7 @@ import (
+ 
+ 	"github.com/go-redis/redis/v8"
+ 	"github.com/libp2p/go-libp2p"
++	"github.com/libp2p/go-libp2p/core/crypto"
+ 	"github.com/libp2p/go-libp2p/core/peer"
+ 	"github.com/libp2p/go-libp2p/p2p/muxer/yamux"
+ 	"github.com/libp2p/go-libp2p/p2p/protocol/ping"
+@@ -30,19 +30,26 @@ import (
  	libp2pwebtransport "github.com/libp2p/go-libp2p/p2p/transport/webtransport"
  	ma "github.com/multiformats/go-multiaddr"
  	manet "github.com/multiformats/go-multiaddr/net"
@@ -32,12 +40,19 @@ index c836a72e..b256d4b8 100644
 +		isDialerStr    = os.Getenv("IS_DIALER")
 +		ip             = os.Getenv("LISTENER_IP")
 +		redisAddr      = os.Getenv("REDIS_ADDR")
-+		testTimeoutStr = os.Getenv("TEST_TIMEOUT_SECS")
++		testTimeoutStr = os.Getenv("TEST_TIMEOUT_SECONDS")
 +		testKey        = os.Getenv("TEST_KEY")
  	)
  
++	if testKey == "" {
++		log.Fatal("Missing TEST_KEY environment variable")
++	}
++	listenerMultiaddrKey := testKey + "_listener_multiaddr"
++
  	testTimeout := 3 * time.Minute
-@@ -56,9 +57,15 @@ func main() {
+ 	if testTimeoutStr != "" {
+ 		secs, err := strconv.ParseInt(testTimeoutStr, 10, 32)
+@@ -56,7 +63,7 @@ func main() {
  	}
  
  	if redisAddr == "" {
@@ -45,25 +60,30 @@ index c836a72e..b256d4b8 100644
 +		log.Fatal("Missing REDIS_ADDR environment variable")
  	}
  
-+	if testKey == "" {
-+		log.Fatal("Missing TEST_KEY environment variable")
-+	}
-+
-+	redisKey := fmt.Sprintf("%s_listener_multiaddr", testKey)
-+
  	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
- 	defer cancel()
+@@ -146,6 +153,12 @@ func main() {
+ 		}
+ 	}
  
-@@ -156,7 +163,7 @@ func main() {
++	priv, _, err := crypto.GenerateKeyPair(crypto.Secp256k1, 256)
++	if err != nil {
++		log.Fatalf("failed to generate secp256k1 key: %s", err)
++	}
++	options = append(options, libp2p.Identity(priv))
++
+ 	host, err := libp2p.New(options...)
+ 
+ 	if err != nil {
+@@ -156,7 +169,7 @@ func main() {
  	log.Println("My multiaddr is: ", host.Addrs())
  
  	if isDialer {
 -		val, err := rClient.BLPop(ctx, testTimeout, "listenerAddr").Result()
-+		val, err := rClient.BLPop(ctx, testTimeout, redisKey).Result()
++		val, err := rClient.BLPop(ctx, testTimeout, listenerMultiaddrKey).Result()
  		if err != nil {
  			log.Fatal("Failed to wait for listener to be ready")
  		}
-@@ -185,19 +192,30 @@ func main() {
+@@ -185,19 +198,30 @@ func main() {
  		}
  		handshakePlusOneRTT := time.Since(handshakeStartInstant)
  
@@ -102,17 +122,17 @@ index c836a72e..b256d4b8 100644
  	} else {
  		var listenAddr ma.Multiaddr
  		for _, addr := range host.Addrs() {
-@@ -206,7 +224,7 @@ func main() {
+@@ -206,7 +230,7 @@ func main() {
  				break
  			}
  		}
 -		_, err := rClient.RPush(ctx, "listenerAddr", listenAddr.Encapsulate(ma.StringCast("/p2p/"+host.ID().String())).String()).Result()
-+		_, err := rClient.RPush(ctx, redisKey, listenAddr.Encapsulate(ma.StringCast("/p2p/"+host.ID().String())).String()).Result()
++		_, err := rClient.RPush(ctx, listenerMultiaddrKey, listenAddr.Encapsulate(ma.StringCast("/p2p/"+host.ID().String())).String()).Result()
  		if err != nil {
  			log.Fatal("Failed to send listener address")
  		}
 diff --git a/test-plans/go.mod b/test-plans/go.mod
-index fe83238d..145549a8 100644
+index fe83238..145549a 100644
 --- a/test-plans/go.mod
 +++ b/test-plans/go.mod
 @@ -6,6 +6,7 @@ require (
