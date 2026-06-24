@@ -5,7 +5,7 @@ edition = "2021"
 
 [dependencies]
 tokio-quiche = "0.16"
-quiche = "0.26"
+quiche = "0.29"
 tokio = { version = "1", features = ["full"] }
 tokio-stream = "0.1"
 rcgen = "0.13"
